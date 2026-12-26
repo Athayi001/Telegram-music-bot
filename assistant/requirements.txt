@@ -1,0 +1,4 @@
+pyrogram>=2.0.106
+py-tgcalls>=2.0.5
+yt-dlp>=2024.8.6
+tgcrypto
