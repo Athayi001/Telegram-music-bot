@@ -1282,6 +1282,15 @@ async def welcome_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+
+async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    import time
+    start = time.time()
+    msg = await update.message.reply_text("🏓 Pinging...")
+    ms = int((time.time() - start) * 1000)
+    await msg.edit_text(f"🏓 Pong! Alicia is alive ✅\n⏱️ Response: {ms} ms")
+
+
 def main():
     if not TOKEN:
         raise SystemExit(
@@ -1291,6 +1300,7 @@ def main():
         )
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("ping", ping_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("history", history_cmd))
     app.add_handler(CommandHandler("grouphelp", grouphelp_cmd))
