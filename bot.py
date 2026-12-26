@@ -1,3 +1,6 @@
+
+bot.py
+100%
 import os
 import re
 import sqlite3
@@ -27,6 +30,7 @@ from telegram.ext import (
 TOKEN = os.environ.get("BOT_TOKEN", "")
 # Bot owner's Telegram user ID (get it with /id). Only the owner can /gban.
 OWNER_ID = int(os.environ.get("OWNER_ID", "0") or 0)
+ASSISTANT_USERNAME = os.environ.get("ASSISTANT_USERNAME", "").lstrip("@")
 BASE = os.path.dirname(__file__)
 DOWNLOAD_DIR = os.path.join(BASE, "downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
@@ -1283,6 +1287,45 @@ async def welcome_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 
+
+async def inviteassistant_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Invite Alicia Assistant account to this group.
+    Bots cannot force-add a user account; this sends her profile link
+    so a group admin can add her in one tap."""
+    if not ASSISTANT_USERNAME:
+        await update.message.reply_text(
+            "Assistant username not set. Owner: add Railway Variable "
+            "ASSISTANT_USERNAME with Alicia Assistant account username "
+            "(without @), then redeploy."
+        )
+        return
+    # Check if assistant is already in the group
+    try:
+        member = await context.bot.get_chat_member(
+            update.effective_chat.id, f"@{ASSISTANT_USERNAME}"
+        )
+        if member.status not in ("left", "kicked"):
+            await update.message.reply_text(
+                f"✅ Alicia Assistant (@{ASSISTANT_USERNAME}) is already in this group.\n"
+                "Start voice chat and send /play song name."
+            )
+            return
+    except Exception:
+        pass
+    button = InlineKeyboardMarkup(
+        [[InlineKeyboardButton(
+            "➕ Add Alicia Assistant",
+            url=f"https://t.me/{ASSISTANT_USERNAME}?startgroup=true",
+        )]]
+    )
+    await update.message.reply_text(
+        f"🎤 Alicia Assistant (@{ASSISTANT_USERNAME}) is not in this group yet.\n"
+        "Group admin: tap the button, choose this group, add her, "
+        "make her admin, start voice chat, then /play song name.",
+        reply_markup=button,
+    )
+
+
 async def ping_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     import time
     start = time.time()
@@ -1301,6 +1344,7 @@ def main():
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("ping", ping_cmd))
+    app.add_handler(CommandHandler(["inviteassistant", "assistant"], inviteassistant_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("history", history_cmd))
     app.add_handler(CommandHandler("grouphelp", grouphelp_cmd))
@@ -1358,3 +1402,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+Displaying bot.py. 
