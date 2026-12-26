@@ -47,8 +47,14 @@ def db():
     )
     conn.execute(
         "CREATE TABLE IF NOT EXISTS group_settings "
-        "(chat_id INTEGER PRIMARY KEY, rules TEXT, welcome TEXT)"
+        "(chat_id INTEGER PRIMARY KEY, rules TEXT, welcome TEXT, log_chat_id INTEGER)"
     )
+    try:
+        conn.execute(
+            "ALTER TABLE group_settings ADD COLUMN log_chat_id INTEGER"
+        )
+    except sqlite3.OperationalError:
+        pass
     conn.execute(
         "CREATE TABLE IF NOT EXISTS federations "
         "(fed_id TEXT PRIMARY KEY, name TEXT, owner_id INTEGER)"
@@ -398,6 +404,7 @@ async def ban_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await context.bot.ban_chat_member(update.effective_chat.id, user.id)
     await update.message.reply_text(f"🚫 Banned {user.full_name}.")
+    await send_log(context, update.effective_chat.id, f"🚫 Ban\nUser: {user.full_name} ({user.id})\nBy: {update.effective_user.full_name}")
 
 
 async def unban_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -429,6 +436,7 @@ async def kick_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await context.bot.ban_chat_member(update.effective_chat.id, user.id)
     await context.bot.unban_chat_member(update.effective_chat.id, user.id)
     await update.message.reply_text(f"👢 Kicked {user.full_name}. They can rejoin.")
+    await send_log(context, update.effective_chat.id, f"👢 Kick\nUser: {user.full_name} ({user.id})\nBy: {update.effective_user.full_name}")
 
 
 async def mute_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -452,6 +460,7 @@ async def mute_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         until_date=until,
     )
     await update.message.reply_text(f"🔇 Muted {user.full_name} for {minutes} minutes.")
+    await send_log(context, update.effective_chat.id, f"🔇 Mute {minutes} min\nUser: {user.full_name} ({user.id})\nBy: {update.effective_user.full_name}")
 
 
 async def unmute_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -536,6 +545,17 @@ async def unpin_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     await context.bot.unpin_chat_message(update.effective_chat.id)
     await update.message.reply_text("📌 Unpinned.")
+
+
+async def send_log(context, chat_id, text):
+    """Send an action log to the group's log channel, if set."""
+    log_chat_id = get_setting(chat_id, "log_chat_id")
+    if not log_chat_id:
+        return
+    try:
+        await context.bot.send_message(log_chat_id, f"📋 Log\n\n{text}")
+    except Exception:
+        pass
 
 
 def get_setting(chat_id, field):
@@ -1206,6 +1226,62 @@ async def numbers_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def setlog_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Run inside the log channel/group: /setlog <group_chat_id>
+    Or in the group: /setlog <log_channel_id>"""
+    if not context.args:
+        await update.message.reply_text(
+            "How to set logs:\n"
+            "1. Create a private channel for logs, add me as admin.\n"
+            "2. In your group send: /setlog <log_channel_id>\n"
+            "Get IDs with /id. Channel IDs start with -100."
+        )
+        return
+    try:
+        log_chat_id = int(context.args[0])
+    except ValueError:
+        await update.message.reply_text("Log ID must be a number, e.g. -1001234567890")
+        return
+    if update.effective_chat.type != ChatType.PRIVATE and not await is_admin(
+        update, context
+    ):
+        await update.message.reply_text("Only group admins can set the log channel.")
+        return
+    set_setting(update.effective_chat.id, "log_chat_id", log_chat_id)
+    await update.message.reply_text(
+        f"✅ Log channel set to {log_chat_id}.\n"
+        "Ban/kick/mute/warn actions will be logged there. "
+        "Make sure I am admin in that channel."
+    )
+    await send_log(
+        context,
+        update.effective_chat.id,
+        f"Logs connected for group {update.effective_chat.title or update.effective_chat.id}.",
+    )
+
+
+async def removelog_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not await require_admin(update, context):
+        return
+    set_setting(update.effective_chat.id, "log_chat_id", None)
+    await update.message.reply_text("Log channel removed for this group.")
+
+
+async def welcome_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Show current welcome message. Set it with /setwelcome <text>."""
+    template = get_setting(update.effective_chat.id, "welcome")
+    if template:
+        await update.message.reply_text(
+            f"Current welcome message:\n\n{template}\n\n"
+            "Change it: /setwelcome Welcome {name}! Please read /rules."
+        )
+    else:
+        await update.message.reply_text(
+            "No custom welcome set. Default is used.\n"
+            "Set one: /setwelcome Welcome {name}! Please read /rules."
+        )
+
+
 def main():
     if not TOKEN:
         raise SystemExit(
@@ -1230,6 +1306,9 @@ def main():
     app.add_handler(CommandHandler("setrules", setrules_cmd))
     app.add_handler(CommandHandler("rules", rules_cmd))
     app.add_handler(CommandHandler("setwelcome", setwelcome_cmd))
+    app.add_handler(CommandHandler("welcome", welcome_cmd))
+    app.add_handler(CommandHandler("setlog", setlog_cmd))
+    app.add_handler(CommandHandler("removelog", removelog_cmd))
     app.add_handler(CommandHandler("admins", admins_cmd))
     app.add_handler(CommandHandler("id", id_cmd))
     app.add_handler(CommandHandler("admincheck", admincheck_cmd))
